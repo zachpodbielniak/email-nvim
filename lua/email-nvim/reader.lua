@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+-- Copyright (C) 2026 Zach Podbielniak
+
 -- email-nvim: reader buffer — display a single email message
 local M = {}
 

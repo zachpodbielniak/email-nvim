@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+-- Copyright (C) 2026 Zach Podbielniak
+
 -- email-nvim: inbox buffer — message list with delete-by-removing-lines
 local M = {}
 
