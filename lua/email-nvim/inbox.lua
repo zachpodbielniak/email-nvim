@@ -4,7 +4,6 @@ local M = {}
 local backend = require('email-nvim.backend')
 
 local ns = vim.api.nvim_create_namespace('email-nvim-inbox')
-local ns_uid = vim.api.nvim_create_namespace('email-nvim-uid')
 
 -- bufnr -> state
 local states = {}
@@ -17,13 +16,17 @@ end
 -- Rendering
 -- ============================================================================
 
--- Format a single message line for the inbox
+-- UID column width (enough for typical IMAP UIDs)
+local UID_COL_WIDTH = 7
+
+-- Format a single message line for the inbox (UID is embedded as first column)
 local function format_message_line(msg, col_widths)
     local flag = '  '
     if msg._unread then
         flag = '* '
     end
 
+    local uid_str = tostring(msg.uid or 0)
     local from = msg.from or '(unknown)'
     local subject = msg.subject or '(no subject)'
     local date = msg.date or ''
@@ -35,8 +38,18 @@ local function format_message_line(msg, col_widths)
     from = from:sub(1, col_widths.from)
     subject = subject:sub(1, col_widths.subject)
 
-    return string.format('%s%-' .. col_widths.from .. 's  %-' .. col_widths.subject .. 's  %s',
-        flag, from, subject, short_date)
+    return string.format('%-' .. UID_COL_WIDTH .. 's %s%-' .. col_widths.from .. 's  %-' .. col_widths.subject .. 's  %s',
+        uid_str, flag, from, subject, short_date)
+end
+
+-- Extract UID from a rendered inbox line
+local function uid_from_line(line)
+    if not line then return nil end
+    local uid_str = line:match('^(%d+)')
+    if uid_str then
+        return tonumber(uid_str)
+    end
+    return nil
 end
 
 -- Render the inbox buffer with current messages
@@ -62,20 +75,17 @@ function M.render(bufnr)
         subject = math.max(30, math.floor(width * 0.45)),
     }
 
-    local header = string.format('  %-' .. col_widths.from .. 's  %-' .. col_widths.subject .. 's  %s',
-        'From', 'Subject', 'Date')
+    local header = string.format('%-' .. UID_COL_WIDTH .. 's   %-' .. col_widths.from .. 's  %-' .. col_widths.subject .. 's  %s',
+        'UID', 'From', 'Subject', 'Date')
     table.insert(lines, header)
     table.insert(lines, string.rep('─', math.min(width, #header + 10)))
 
     state._header_lines = 2
-    state._uid_map = {}
     state._orig_uids = {}
 
-    for i, msg in ipairs(messages) do
+    for _, msg in ipairs(messages) do
         local line = format_message_line(msg, col_widths)
         table.insert(lines, line)
-        local lnum = state._header_lines + i
-        state._uid_map[lnum] = msg.uid
         table.insert(state._orig_uids, msg.uid)
     end
 
@@ -86,18 +96,6 @@ function M.render(bufnr)
     vim.bo[bufnr].modifiable = true
     vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
     vim.bo[bufnr].modified = false
-
-    -- Place extmarks on each message line so UIDs follow line deletions
-    vim.api.nvim_buf_clear_namespace(bufnr, ns_uid, 0, -1)
-    for i, msg in ipairs(messages) do
-        local row = state._header_lines + i - 1  -- 0-indexed
-        vim.api.nvim_buf_set_extmark(bufnr, ns_uid, row, 0, {
-            id = i,
-            right_gravity = false,
-        })
-        -- Store extmark_id -> uid mapping
-        state._uid_map[i] = msg.uid
-    end
 
     -- Apply highlights
     vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
@@ -162,12 +160,11 @@ function M.handle_write(bufnr)
     local state = get_state(bufnr)
     if not state then return end
 
-    -- Collect UIDs still present via extmarks (they follow their lines)
-    local extmarks = vim.api.nvim_buf_get_extmarks(bufnr, ns_uid, 0, -1, {})
+    -- Parse UIDs from remaining lines (UID is the first column)
+    local all_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
     local current_uids = {}
-    for _, mark in ipairs(extmarks) do
-        local mark_id = mark[1]
-        local uid = state._uid_map[mark_id]
+    for i = state._header_lines + 1, #all_lines do
+        local uid = uid_from_line(all_lines[i])
         if uid then
             current_uids[uid] = true
         end
@@ -240,14 +237,11 @@ function M.uid_at_cursor(bufnr)
     local state = get_state(bufnr)
     if not state then return nil end
 
-    local row = vim.api.nvim_win_get_cursor(0)[1] - 1  -- 0-indexed
-    -- Find extmark on or nearest before this row
-    local marks = vim.api.nvim_buf_get_extmarks(bufnr, ns_uid, { row, 0 }, { row, -1 }, {})
-    if #marks > 0 then
-        local mark_id = marks[1][1]
-        return state._uid_map[mark_id]
-    end
-    return nil
+    local lnum = vim.api.nvim_win_get_cursor(0)[1]
+    if lnum <= state._header_lines then return nil end
+
+    local line = vim.api.nvim_buf_get_lines(bufnr, lnum - 1, lnum, false)[1]
+    return uid_from_line(line)
 end
 
 -- Get the message object under cursor
