@@ -227,16 +227,13 @@ local function handle_send(bufnr)
 
     local cfg = require('email-nvim.config')
     if cfg.defaults.confirm_send then
-        vim.schedule(function()
-            local prompt = string.format('Send to %s? [y/N] ', table.concat(headers.to, ', '))
-            vim.ui.input({ prompt = prompt }, function(input)
-                if input and input:lower() == 'y' then
-                    do_send()
-                else
-                    vim.notify('email-nvim: send cancelled', vim.log.levels.INFO)
-                end
-            end)
-        end)
+        local prompt = string.format('Send to %s?', table.concat(headers.to, ', '))
+        local choice = vim.fn.confirm(prompt, '&Yes\n&No', 2)
+        if choice == 1 then
+            do_send()
+        else
+            vim.notify('email-nvim: send cancelled', vim.log.levels.INFO)
+        end
     else
         do_send()
     end

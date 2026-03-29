@@ -212,17 +212,14 @@ function M.handle_write(bufnr)
 
     local cfg = require('email-nvim.config')
     if cfg.defaults.confirm_delete then
-        vim.schedule(function()
-            local prompt = string.format('Delete %d email(s)? [y/N] ', #deleted_uids)
-            vim.ui.input({ prompt = prompt }, function(input)
-                if input and input:lower() == 'y' then
-                    do_delete()
-                else
-                    M.render(bufnr)  -- restore buffer
-                    vim.notify('email-nvim: delete cancelled', vim.log.levels.INFO)
-                end
-            end)
-        end)
+        local prompt = string.format('Delete %d email(s)?', #deleted_uids)
+        local choice = vim.fn.confirm(prompt, '&Yes\n&No', 2)
+        if choice == 1 then
+            do_delete()
+        else
+            M.render(bufnr)  -- restore buffer
+            vim.notify('email-nvim: delete cancelled', vim.log.levels.INFO)
+        end
     else
         do_delete()
     end
