@@ -147,4 +147,4 @@ email-nvim defines these highlight groups (linked to built-in groups by default)
 
 ## License
 
-AGPLv3
+AGPLv3 — see [LICENSE](LICENSE)
