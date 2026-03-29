@@ -132,8 +132,10 @@ function M.fetch(bufnr, opts)
             state.messages = {}
         else
             state.messages = messages or {}
-            -- Try to detect unread (no \Seen flag info from basic read)
-            -- The --json output includes what we have
+            -- Sort by UID descending so newest messages are at the top
+            table.sort(state.messages, function(a, b)
+                return (a.uid or 0) > (b.uid or 0)
+            end)
         end
         M.render(bufnr)
     end)
