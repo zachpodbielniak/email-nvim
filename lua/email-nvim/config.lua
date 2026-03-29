@@ -12,6 +12,13 @@ M.defaults = {
     auto_mark_read = false,               -- mark emails read when opened
     confirm_delete = true,                -- confirm before deleting on :w
     confirm_send   = true,                -- confirm before sending on :w
+
+    -- MIME content converters: keyed by content-type pattern, value is a shell
+    -- command string.  The raw body is piped to stdin; stdout replaces the body.
+    -- Use %{charset} as a placeholder for the message's charset (defaults to utf-8).
+    converters = {
+        ['text/html'] = 'w3m -dump -o display_link_number=1 -T text/html -I %{charset} -O utf-8',
+    },
 }
 
 function M.merge(user_opts)

@@ -61,8 +61,24 @@ local function render(bufnr)
 
     state._body_start = #lines + 1
 
-    -- Body
+    -- Body — run through converter if mime type matches
     local body = msg.body or ''
+    local content_type = msg.content_type or ''
+    local charset = msg.charset or 'utf-8'
+    local cfg = require('email-nvim.config')
+    local converters = cfg.defaults.converters or {}
+
+    for pattern, cmd_tpl in pairs(converters) do
+        if content_type:match(pattern) then
+            local cmd = cmd_tpl:gsub('%%{charset}', charset)
+            local result = vim.fn.system(cmd, body)
+            if vim.v.shell_error == 0 and result ~= '' then
+                body = result
+            end
+            break
+        end
+    end
+
     for line in (body .. '\n'):gmatch('([^\n]*)\n') do
         table.insert(lines, line)
     end

@@ -65,6 +65,10 @@ Config options (pass to setup())
   auto_mark_read = false         Mark emails read when opened in reader
   confirm_delete = true          Confirm before deleting emails on :w
   confirm_send   = true          Confirm recipient(s) before sending on :w
+  converters     = { ... }      MIME type → shell command for body conversion
+                                Body piped to stdin, stdout replaces body.
+                                %{charset} expands to the message charset.
+                                Default: text/html → w3m -dump
 ]]
 
 -- Define highlight groups (link to built-in groups so they adapt to colorschemes)

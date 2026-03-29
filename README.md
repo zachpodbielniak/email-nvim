@@ -41,9 +41,32 @@ Built on [email.c](https://github.com/zachpodbielniak/email.c) for IMAP/SMTP via
             -- auto_mark_read = false,        -- mark emails as \Seen when opened in the reader
             -- confirm_delete = true,         -- prompt before processing deletes on inbox :w
             -- confirm_send   = true,         -- prompt with recipient list before sending on compose :w
+            -- converters     = {             -- MIME content-type → shell command (body piped to stdin)
+            --     ['text/html'] = 'w3m -dump -o display_link_number=1 -T text/html -I %{charset} -O utf-8',
+            -- },
         })
     end,
 }
+```
+
+### Content Converters
+
+The `converters` table maps MIME content-type patterns to shell commands. When the reader opens an email whose `Content-Type` matches a pattern, the raw body is piped through the command and the output replaces the body in the buffer.
+
+`%{charset}` in the command string is replaced with the message's charset (defaults to `utf-8`).
+
+**Default:** `text/html` is converted via `w3m -dump` so HTML emails render as readable plain text with numbered links.
+
+To add your own or override:
+
+```lua
+require('email-nvim').setup({
+    converters = {
+        ['text/html']       = 'w3m -dump -o display_link_number=1 -T text/html -I %{charset} -O utf-8',
+        ['text/rtf']        = 'unrtf --text',
+        ['application/pdf'] = 'pdftotext -layout - -',
+    },
+})
 ```
 
 ## Usage
