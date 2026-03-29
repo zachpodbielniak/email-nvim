@@ -4,6 +4,7 @@ local M = {}
 local backend = require('email-nvim.backend')
 
 local ns = vim.api.nvim_create_namespace('email-nvim-inbox')
+local ns_uid = vim.api.nvim_create_namespace('email-nvim-uid')
 
 -- bufnr -> state
 local states = {}
@@ -86,6 +87,18 @@ function M.render(bufnr)
     vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
     vim.bo[bufnr].modified = false
 
+    -- Place extmarks on each message line so UIDs follow line deletions
+    vim.api.nvim_buf_clear_namespace(bufnr, ns_uid, 0, -1)
+    for i, msg in ipairs(messages) do
+        local row = state._header_lines + i - 1  -- 0-indexed
+        vim.api.nvim_buf_set_extmark(bufnr, ns_uid, row, 0, {
+            id = i,
+            right_gravity = false,
+        })
+        -- Store extmark_id -> uid mapping
+        state._uid_map[i] = msg.uid
+    end
+
     -- Apply highlights
     vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
     vim.api.nvim_buf_add_highlight(bufnr, ns, 'EmailHeader', 0, 0, -1)
@@ -149,20 +162,14 @@ function M.handle_write(bufnr)
     local state = get_state(bufnr)
     if not state then return end
 
-    -- Get current lines (skip headers)
-    local all_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    -- Collect UIDs still present via extmarks (they follow their lines)
+    local extmarks = vim.api.nvim_buf_get_extmarks(bufnr, ns_uid, 0, -1, {})
     local current_uids = {}
-
-    -- Rebuild which UIDs are still present by checking line positions
-    -- Each message line after headers maps to a UID
-    for i = state._header_lines + 1, #all_lines do
-        local line = all_lines[i]
-        if line and vim.trim(line) ~= '' and not line:match('^%s*%(no messages%)') then
-            -- Map line index back to original UID
-            local orig_idx = i - state._header_lines
-            if orig_idx >= 1 and orig_idx <= #state._orig_uids then
-                current_uids[state._orig_uids[orig_idx]] = true
-            end
+    for _, mark in ipairs(extmarks) do
+        local mark_id = mark[1]
+        local uid = state._uid_map[mark_id]
+        if uid then
+            current_uids[uid] = true
         end
     end
 
@@ -233,9 +240,12 @@ function M.uid_at_cursor(bufnr)
     local state = get_state(bufnr)
     if not state then return nil end
 
-    local lnum = vim.api.nvim_win_get_cursor(0)[1]
-    if state._uid_map then
-        return state._uid_map[lnum]
+    local row = vim.api.nvim_win_get_cursor(0)[1] - 1  -- 0-indexed
+    -- Find extmark on or nearest before this row
+    local marks = vim.api.nvim_buf_get_extmarks(bufnr, ns_uid, { row, 0 }, { row, -1 }, {})
+    if #marks > 0 then
+        local mark_id = marks[1][1]
+        return state._uid_map[mark_id]
     end
     return nil
 end
