@@ -65,6 +65,22 @@ local function render(bufnr)
     local body = msg.body or ''
     local content_type = msg.content_type or ''
     local charset = msg.charset or 'utf-8'
+
+    -- Content sniffing fallback: detect HTML when email.c doesn't report content_type
+    if content_type == '' then
+        local trimmed = body:match('^%s*(.-)$')
+        if trimmed and (
+            trimmed:match('^<!DOCTYPE') or
+            trimmed:match('^<html') or
+            trimmed:match('^<HTML') or
+            trimmed:match('^<head') or
+            trimmed:match('^<HEAD') or
+            trimmed:match('^<%?xml')
+        ) then
+            content_type = 'text/html'
+        end
+    end
+
     local cfg = require('email-nvim.config')
     local converters = cfg.defaults.converters or {}
 
